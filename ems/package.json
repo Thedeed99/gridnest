@@ -1,6 +1,6 @@
 {
   "name": "gridnest",
-  "version": "2.0.20",
+  "version": "2.0.21",
   "private": true,
   "type": "module",
   "engines": {
@@ -17,10 +17,12 @@
     "express": "^5.1.0",
     "lucide": "^0.468.0",
     "luxon": "^3.7.2",
+    "write-excel-file": "^4.1.17",
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
+    "fflate": "^0.8.4",
     "yaml": "^2.9.1"
   }
 }

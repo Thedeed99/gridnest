@@ -146,6 +146,36 @@ async function fixture(context, options = {}) {
   return { url: `http://127.0.0.1:${server.address().port}`, store, directory };
 }
 
+test('verbruikshistorie valideert de maand en geeft fouten van Home Assistant door', async context => {
+  const { url } = await fixture(context, { consumptionHistoryProvider: async (_config, _entities, month) => {
+    if (month === '2026-02') throw new Error('Statistieken niet beschikbaar');
+    return { month, series: [] };
+  } });
+  assert.equal((await fetch(`${url}/api/consumption-history?month=2026-13`)).status, 400);
+  const success = await fetch(`${url}/api/consumption-history?month=2026-03`);
+  assert.equal(success.headers.get('cache-control'), 'no-store');
+  assert.equal((await success.json()).month, '2026-03');
+  const failure = await fetch(`${url}/api/consumption-history?month=2026-02`);
+  assert.equal(failure.status, 503);
+  assert.deepEqual(await failure.json(), { error: 'Statistieken niet beschikbaar' });
+});
+
+test('Excel-export geeft een werkboek terug en weigert ongeldige selectie', async context => {
+  const { url } = await fixture(context, { consumptionHistoryProvider: async (_config, _entities, month) => ({
+    month, timeZone: 'Europe/Amsterdam', series: [{ key: 'gas', label: 'Gas', unit: 'm³', estimated: false,
+      days: [{ date: '2025-01-01', value: 1.5, complete: true, hours: 24, expectedHours: 24 }] }]
+  }) });
+  const send = body => fetch(`${url}/api/consumption-history/export`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const success = await send({ from: '2025-01-01', to: '2025-01-01', keys: ['gas'] });
+  assert.equal(success.status, 200);
+  assert.match(success.headers.get('content-type'), /spreadsheetml/);
+  assert.match(success.headers.get('content-disposition'), /gridnest-historie-2025-01-01-2025-01-01\.xlsx/);
+  assert.deepEqual([...new Uint8Array(await success.arrayBuffer()).slice(0, 2)], [80, 75]);
+  const failure = await send({ from: '2025-01-01', to: '2025-01-01', keys: ['unknown'] });
+  assert.equal(failure.status, 400);
+});
+
 test('koppeling wordt via API gevalideerd en na herstart hersteld', async context => {
   const { url, directory } = await fixture(context);
   const response = await fetch(`${url}/api/mappings`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...emptyMappings, solar: 'sensor.demo_solar' }) });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.21 - 2026-12-15
+
+- Bekijk historische maandtotalen en daggrafieken voor bekende en niet-toegewezen verbruikers, zonnestroom, gas en water.
+- Vergelijk twee maanden of jaren en exporteer geselecteerde gegevens en een eigen periode naar Excel.
+- Markeer ontbrekende en onvolledige statistieken en vermogensschattingen; de beschikbare historie hangt af van Home Assistant.
+
 ## 2.0.20 - 2026-11-19
 
 - Bereken eigen zonnestroom ook met een thuisbatterij, UPS of onbekende batterijconfiguratie; deze aanwezigheid blokkeert de cijfers niet meer.

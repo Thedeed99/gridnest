@@ -24,6 +24,7 @@ De startpagina met fictieve demo-entiteiten en meetwaarden, zonder persoonlijke 
 - Automatische regelcyclus met apparaatgrenzen, bevestigingscontrole, handmatige pauze en blokkering bij ontbrekende data.
 - Een expliciete demomodus met fictieve entiteiten, gescheiden van echte koppelingen.
 - Financieel overzicht met vaste en dynamische tarieven, laag/hoog-meterkoppelingen, 45-daagse prijshistorie en dynamische vooruitblik.
+- Historie per maand en dag voor bekende apparaten, niet-toegewezen stroomverbruik, zonnestroom, gas en water, voor zover Home Assistant langetermijnstatistieken heeft.
 - Toekomstige vaste prijzen plannen met een ingangsdatum; water gebruikt een vast tarief.
 
 ## Repository
@@ -48,6 +49,8 @@ npm start
 ```
 
 Open `http://localhost:8080`. De ontwikkelserver luistert standaard uitsluitend op localhost. Instellingen staan in `ems/data/`; deze map wordt niet opgenomen in Git.
+
+Het tabblad **Historie** toont een maandoverzicht met doorklikbare daggrafieken en gebruikt de tijdzone en langetermijnstatistieken van Home Assistant voor de huidige koppelingen. Met **Periodes vergelijken** vergelijk je twee maanden en/of jaren; het verschil is de tweede periode min de eerste. Een onvolledige periode is gemarkeerd en het verschil is dan slechts een indicatie. Via **Exporteer naar Excel** kies je een begin- en einddatum en de gewenste onderdelen; het bestand bevat een totaaloverzicht en een werkblad per gekozen onderdeel. Lange periodes kunnen meer tijd en geheugen kosten. Bekende en niet-toegewezen verbruikers worden uit uurgemiddelden van gekoppelde vermogenssensoren geschat; ontbrekende statistieken of een onvolledige energiebalans leveren geen verzonnen waarden op. Zonnestroom gebruikt de gekoppelde opbrengstmeter als die energiestatistieken heeft, anders een vermogensschatting. Gas en water vereisen gekoppelde cumulatieve meters. Onvolledige dagen en maanden zijn gemarkeerd; het lopende uur is nog niet meegenomen. Beschikbaarheid en bewaartermijn verschillen per sensor en beginnen niet noodzakelijk tegelijk.
 
 Voor een echte Home Assistant Container-verbinding: schakel demomodus uit, stel `HA_URL` in op het API-adres (bijvoorbeeld `http://homeassistant:8123/api`) en lever `HA_TOKEN` als omgevingsvariabele aan. Zet nooit sleutels in broncode, browserinstellingen of de repository. In de add-on levert Supervisor zelf `SUPERVISOR_TOKEN` aan.
 
