@@ -16,6 +16,8 @@ import { demoEnergyCosts, energyTariffHistory, readEnergyCosts, recordEnergyPric
 import { createPriceHistory } from './price-history.js';
 import { cumulativeSolarToday, isCumulativeSolarMeter, readSolarMeterToday } from './solar-meter.js';
 import { demoSolarConsumption, readSolarConsumption } from './solar-consumption.js';
+import { demoConsumptionHistory, readConsumptionHistory } from './consumption-history.js';
+import { createHistoryWorkbook, HistoryExportInputError } from './history-export.js';
 
 export function createApp({ store, entitiesProvider, demo = false, supervisor = false, runner = null,
   isIngressRequest = request => request.socket.remoteAddress === '172.30.32.2' || request.socket.remoteAddress === '::ffff:172.30.32.2',
@@ -25,6 +27,7 @@ export function createApp({ store, entitiesProvider, demo = false, supervisor = 
   solarTodayProvider = async () => null,
   energyCostsProvider = async () => ({ resources: [] }),
   solarConsumptionProvider = async () => { throw new Error('Eigen zonneverbruik niet beschikbaar.'); },
+  consumptionHistoryProvider = async () => { throw new Error('Verbruikshistorie niet beschikbaar.'); },
   priceHistory = null,
   batterySwitchProvider = async () => { throw new Error('Accubediening niet beschikbaar.'); },
   consumerSwitchProvider = async () => { throw new Error('Verbruikerbediening niet beschikbaar.'); },
@@ -90,6 +93,41 @@ export function createApp({ store, entitiesProvider, demo = false, supervisor = 
     response.setHeader('Cache-Control', 'no-store');
     const costs = store.get().preferences.costs;
     return response.json({ retentionDays: 45, rates: energyTariffHistory(costs, priceHistory?.all() ?? {}) });
+  });
+  app.get('/api/consumption-history', async (request, response) => {
+    const month = request.query.month;
+    if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.slice(0, 4)) < 1970) {
+      return response.status(400).json({ error: 'Kies een geldige maand.' });
+    }
+    response.setHeader('Cache-Control', 'no-store');
+    try {
+      const connection = await entitiesProvider();
+      return response.json(await consumptionHistoryProvider(store.get(), connection.entities ?? [], month));
+    } catch (error) {
+      return response.status(503).json({ error: error.message || 'Verbruikshistorie niet beschikbaar.' });
+    }
+  });
+  app.post('/api/consumption-history/export', async (request, response) => {
+    const body = z.object({ from: z.string().max(10), to: z.string().max(10), keys: z.array(z.string().max(128)).min(1).max(55) }).strict().safeParse(request.body);
+    if (!body.success) return response.status(400).json({ error: 'Kies een geldige periode en onderdelen.' });
+    try {
+      const config = store.get();
+      const connection = await entitiesProvider();
+      const workbook = await createHistoryWorkbook({ ...body.data,
+        loadMonth: month => {
+          if (response.destroyed) throw new Error('Export afgebroken.');
+          return consumptionHistoryProvider(config, connection.entities ?? [], month);
+        } });
+      if (response.destroyed) return;
+      response.setHeader('Cache-Control', 'no-store');
+      response.setHeader('Content-Disposition', `attachment; filename="gridnest-historie-${body.data.from}-${body.data.to}.xlsx"`);
+      response.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      return response.send(workbook);
+    } catch (error) {
+      if (response.destroyed) return;
+      return response.status(error instanceof HistoryExportInputError ? 400 : 503)
+        .json({ error: error.message || 'Excel-export niet beschikbaar.' });
+    }
   });
   app.get('/api/utility-history/:utility', async (request, response) => {
     const { utility } = request.params;
@@ -375,6 +413,9 @@ export async function startServer(env = process.env) {
     : async mappings => readDailyRecap(env, recapMeters(mappings, (await entitiesProvider()).entities));
   const batterySwitchProvider = (entityId, enabled) => executeRuleCommand({ entityId, service: `switch.turn_${enabled ? 'on' : 'off'}` }, controlEnv);
   const officialRecapProvider = demo ? async () => null : mappings => readOfficialEnergy(env, mappings);
+  const consumptionHistoryProvider = demo
+    ? (config, entities, month) => demoConsumptionHistory(config, entities, month)
+    : (config, entities, month) => readConsumptionHistory(env, config, entities, month);
   const energyCostsProvider = demo
     ? (config, entities) => demoEnergyCosts(config, entities)
     : (config, entities) => readEnergyCosts(env, config, entities, new Date(), WebSocket, priceHistory.all());
@@ -396,7 +437,7 @@ export async function startServer(env = process.env) {
     unitProvider: demo ? async () => '°C' : () => readTemperatureUnit(env),
     activeAllowed: supervisor && controlEnv.CONTROL_ENABLED === 'true' && !demo,
     execute: command => executeRuleCommand(command, controlEnv) });
-  const app = createApp({ store, demo, supervisor, entitiesProvider, runner, utilityHistoryProvider, dailyRecapProvider, officialRecapProvider, solarTodayProvider, solarConsumptionProvider, energyCostsProvider, priceHistory, batterySwitchProvider, solarLimitProvider, evCommandProvider, consumerSwitchProvider });
+  const app = createApp({ store, demo, supervisor, entitiesProvider, runner, utilityHistoryProvider, dailyRecapProvider, officialRecapProvider, solarTodayProvider, solarConsumptionProvider, consumptionHistoryProvider, energyCostsProvider, priceHistory, batterySwitchProvider, solarLimitProvider, evCommandProvider, consumerSwitchProvider });
   let priceCapture;
   const capturePrices = async () => {
     if (priceCapture) return priceCapture;
