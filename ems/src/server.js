@@ -108,7 +108,7 @@ export function createApp({ store, entitiesProvider, demo = false, supervisor = 
     }
   });
   app.post('/api/consumption-history/export', async (request, response) => {
-    const body = z.object({ from: z.string().max(10), to: z.string().max(10), keys: z.array(z.string().max(128)).min(1).max(55) }).strict().safeParse(request.body);
+    const body = z.object({ from: z.string().max(10), to: z.string().max(10), keys: z.array(z.string().max(128)).min(1).max(58) }).strict().safeParse(request.body);
     if (!body.success) return response.status(400).json({ error: 'Kies een geldige periode en onderdelen.' });
     try {
       const config = store.get();

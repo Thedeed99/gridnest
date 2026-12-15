@@ -45,3 +45,15 @@ test('Excel-export weigert ongeldige selectie, periode en toekomstige data', asy
   await assert.rejects(createHistoryWorkbook({ ...options, keys: ['gas', 'gas'] }), HistoryExportInputError);
   await assert.rejects(createHistoryWorkbook({ ...options, loadMonth: async () => { throw new Error('Home Assistant offline'); } }), /Home Assistant offline/);
 });
+
+test('Excel-export ondersteunt alle 58 beschikbare onderdelen inclusief drie fasen', async () => {
+  const keys = Array.from({ length: 58 }, (_, index) => `series:${index}`);
+  const loadMonth = async month => ({ month, timeZone: 'Europe/Amsterdam', series: keys.map(key => ({
+    key, label: key, unit: 'kWh', estimated: true, days: [daily('2026-03-01', 1)]
+  })) });
+  const buffer = await createHistoryWorkbook({ from: '2026-03-01', to: '2026-03-01', keys, loadMonth,
+    now: new Date('2026-03-02T12:00:00Z') });
+  assert.equal(Object.keys(unzipSync(buffer)).filter(name => /^xl\/worksheets\/sheet\d+\.xml$/.test(name)).length, 59);
+  await assert.rejects(createHistoryWorkbook({ from: '2026-03-01', to: '2026-03-01', keys: [...keys, 'extra'], loadMonth }),
+    HistoryExportInputError);
+});

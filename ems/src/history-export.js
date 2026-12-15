@@ -20,7 +20,7 @@ const header = (...values) => values.map(value => ({ value, fontWeight: 'bold' }
 
 export async function createHistoryWorkbook({ from, to, keys, loadMonth, now = new Date() }) {
   validateExportPeriod(from, to);
-  if (!Array.isArray(keys) || !keys.length || keys.length > 55 || keys.some(key => typeof key !== 'string') || new Set(keys).size !== keys.length) {
+  if (!Array.isArray(keys) || !keys.length || keys.length > 58 || keys.some(key => typeof key !== 'string') || new Set(keys).size !== keys.length) {
     throw new HistoryExportInputError('Kies minstens één geldig onderdeel.');
   }
   let month = DateTime.fromISO(`${from.slice(0, 7)}-01`, { zone: 'UTC' });

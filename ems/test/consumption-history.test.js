@@ -50,6 +50,32 @@ test('aggregaat wordt niet dubbel geteld en ongeldige maanden en tijdzones worde
   assert.throws(() => historyRange('2026-03', undefined, now));
 });
 
+test('historie bevat uurlijkse dagwaarden en kWh-schattingen voor gekoppelde fasen', () => {
+  const phaseMappings = { ...mappings, phase1Power: 'sensor.phase1', phase2Power: 'sensor.phase2', phase3Power: 'sensor.phase3' };
+  const phaseMetadata = [...metadata, ...[1, 2, 3].map(phase => ({
+    statistic_id: `sensor.phase${phase}`, has_mean: true, statistics_unit_of_measurement: 'W'
+  }))];
+  const phaseStatistics = {
+    ...statistics,
+    ...Object.fromEntries([1, 2, 3].map(phase => [`sensor.phase${phase}`, Array.from({ length: 23 }, (_, index) => ({
+      start: start + index * 3600000, mean: phase * 100
+    }))]))
+  };
+  phaseStatistics['sensor.phase2'].pop();
+  const result = summarizeConsumptionHistory({ mappings: phaseMappings, entities, metadata: phaseMetadata, statistics: phaseStatistics,
+    month: '2026-03', timeZone: 'Europe/Amsterdam', now });
+  const day = series => series.days.find(item => item.date === '2026-03-29');
+  for (const [phase, expected] of [[1, 2.3], [2, 4.4], [3, 6.9]]) {
+    const series = result.series.find(item => item.key === `phase:${phase}`);
+    assert.equal(series.label, `Fase L${phase}`);
+    assert.equal(series.estimated, true);
+    assert.ok(Math.abs(day(series).value - expected) < 1e-8);
+    assert.equal(day(series).complete, phase !== 2);
+    assert.equal(day(series).hourly.length, 23);
+  }
+  assert.equal(day(result.series.find(item => item.key === 'phase:2')).hourly[22].value, null);
+});
+
 test('netbalans en terugval op zonnevermogen gebruiken alleen gelijktijdige geldige meetwaarden', () => {
   const config = { ...mappings, totalConsumption: null, gridMode: 'signed', gridPower: 'sensor.net',
     batteryMode: 'measured', batteryPower: 'sensor.battery', batteryDirection: 'positive-discharge',
@@ -92,4 +118,25 @@ test('historie vraagt uitsluitend de gekozen maand en gekoppelde statistieken op
   assert.equal(request.end_time, now.toISOString());
   assert.deepEqual(request.types, ['mean', 'change']);
   assert.ok(!JSON.stringify(result).includes('test-token'));
+});
+
+test('historieverzoek vraagt de gekoppelde fasevermogens op', async () => {
+  const commands = [];
+  class Socket extends EventTarget {
+    constructor() { super(); queueMicrotask(() => this.message({ type: 'auth_required' })); }
+    message(data) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data) })); }
+    send(payload) {
+      const command = JSON.parse(payload);
+      commands.push(command);
+      if (command.type === 'auth') return queueMicrotask(() => this.message({ type: 'auth_ok' }));
+      const results = { get_config: { time_zone: 'Europe/Amsterdam' }, 'recorder/get_statistics_metadata': metadata,
+        'recorder/statistics_during_period': statistics };
+      queueMicrotask(() => this.message({ id: command.id, type: 'result', success: true, result: results[command.type] }));
+    }
+    close() {}
+  }
+  const phaseMappings = { ...mappings, phase1Power: 'sensor.phase1', phase2Power: 'sensor.phase2', phase3Power: 'sensor.phase3' };
+  await readConsumptionHistory({ SUPERVISOR_TOKEN: 'test-token' }, { mappings: phaseMappings }, entities, '2026-03', now, Socket);
+  const request = commands.find(command => command.type === 'recorder/get_statistics_metadata');
+  assert.deepEqual(request.statistic_ids.filter(id => id.startsWith('sensor.phase')), ['sensor.phase1', 'sensor.phase2', 'sensor.phase3']);
 });

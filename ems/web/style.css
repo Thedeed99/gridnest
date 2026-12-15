@@ -251,7 +251,9 @@ footer { display: flex; justify-content: space-between; gap: 12px; font-size: 10
 .consumption-history-intro h2 { margin: 4px 0 6px; font-size: 22px; }
 .consumption-history-intro p { margin: 0; font-size: 12px; }
 .consumption-history-controls .mapping-setting { display: block; max-width: none; margin: 0; }
-.history-period-controls { display: grid; grid-template-columns: minmax(140px, 1fr) 100px; gap: 10px; }
+.history-period-controls { display: grid; grid-template-columns: 130px minmax(220px, 1fr); align-items: end; gap: 10px; }
+.history-period-selectors { display: grid; grid-template-columns: minmax(140px, 1fr) 100px; gap: 10px; }
+.history-phase-empty { margin: 16px 0 0; font-size: 12px; }
 .consumption-history-status { min-height: 20px; margin: 18px 0; font-size: 12px; }
 .history-card-grid, .history-device-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .history-card { display: flex; flex-direction: column; align-items: stretch; text-align: left; min-width: 0; min-height: 176px; padding: 17px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; cursor: pointer; transition: border-color .2s, transform .2s, box-shadow .2s; }
@@ -308,7 +310,7 @@ footer { display: flex; justify-content: space-between; gap: 12px; font-size: 10
 .consumption-history-table caption { text-align: left; font-weight: 700; padding: 14px 4px; }
 .consumption-history-table th, .consumption-history-table td { text-align: left; padding: 10px 4px; border-bottom: 1px solid var(--line); }
 .consumption-history-table th { color: var(--muted); font-size: 11px; }
-@media (max-width: 680px) { .consumption-history-controls { align-items: stretch; flex-direction: column; gap: 16px; } .history-card-grid, .history-device-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .history-card { min-height: 158px; padding: 13px; } .history-card-value { font-size: 19px; } .history-card-top { margin-bottom: 14px; } .history-detail-heading { align-items: start; flex-direction: column; } .consumption-history-content:not(:empty) { padding: 16px; } .consumption-history-chart { height: 190px; } .history-export-dates { grid-template-columns: 1fr; } }
+@media (max-width: 680px) { .consumption-history-controls { align-items: stretch; flex-direction: column; gap: 16px; } .history-period-controls { grid-template-columns: minmax(0, 1fr); } .history-period-selectors { grid-template-columns: minmax(0, 1fr) 100px; } .history-card-grid, .history-device-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .history-card { min-height: 158px; padding: 13px; } .history-card-value { font-size: 19px; } .history-card-top { margin-bottom: 14px; } .history-detail-heading { align-items: start; flex-direction: column; } .consumption-history-content:not(:empty) { padding: 16px; } .consumption-history-chart { height: 190px; } .history-export-dates { grid-template-columns: 1fr; } }
 @media (max-width: 680px) { .history-comparison:not([hidden]) { padding: 16px; } .history-comparison-periods { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .history-card { transition: none; } }
 .price-forecast-panel { border-top: 1px solid var(--line); padding: 20px 0; }
