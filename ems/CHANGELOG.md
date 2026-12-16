@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.23 - 2026-12-16
+
+- Toon de weekdagafkorting in de maandgrafiek en de weekdag voluit bij de dagregels en dagdetails.
+
 ## 2.0.22 - 2026-12-15
 
 - Toon uurlijkse details wanneer je in de maandgrafiek een dag selecteert.
