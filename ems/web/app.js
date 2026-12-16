@@ -4340,7 +4340,7 @@ function historyView() {
     const detailHeader = element('div', 'history-detail-heading');
     const detailTitle = element('div');
     detailTitle.append(element('span', 'eyebrow', selectedDate ? 'DAGDETAIL' : 'MAANDDETAIL'),
-      element('h2', '', selectedDate ? `${series.label} · ${DateTime.fromISO(selectedDate).setLocale('nl').toFormat('d LLL yyyy')}` : series.label));
+      element('h2', '', selectedDate ? `${series.label} · ${DateTime.fromISO(selectedDate).setLocale('nl').toFormat('cccc d LLL yyyy')}` : series.label));
     const close = element('button', 'secondary-button', 'Details sluiten');
     close.type = 'button';
     close.addEventListener('click', () => {
@@ -4383,7 +4383,10 @@ function historyView() {
     if (!available.length && !measurements.length) return;
     const chartPoints = selectedDate ? selectedDay?.hourly ?? [] : series.days;
     const hourLabels = chartPoints.map(point => {
-      if (!selectedDate) return DateTime.fromISO(point.date).setLocale('nl').toFormat('d');
+      if (!selectedDate) {
+        const date = DateTime.fromISO(point.date).setLocale('nl');
+        return `${date.toFormat('ccc').toLocaleUpperCase('nl-NL')} ${date.toFormat('d')}`;
+      }
       return DateTime.fromISO(point.at).setZone(result.timeZone).toFormat('HH:mm');
     });
     if (selectedDate) {
@@ -4413,7 +4416,7 @@ function historyView() {
     const body = element('tbody');
     const rows = selectedDate
       ? chartPoints.map((point, index) => ({ at: point.at, label: hourLabels[index], value: point.value, complete: Number.isFinite(point.value), hours: Number.isFinite(point.value) ? 1 : 0, expectedHours: 1 }))
-      : [...periodDays].reverse().map(day => ({ ...day, label: DateTime.fromISO(day.date).setLocale('nl').toFormat('d LLL yyyy') }));
+      : [...periodDays].reverse().map(day => ({ ...day, label: DateTime.fromISO(day.date).setLocale('nl').toFormat('cccc d LLL yyyy') }));
     for (const rowData of rows) {
       const row = element('tr');
       const firstCell = element('td');
