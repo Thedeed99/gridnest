@@ -39,6 +39,13 @@ export function summarizeConsumptionHistory({ mappings, entities, metadata, stat
     if (!info?.has_mean || !['W', 'kW'].includes(unit) || !Number.isFinite(value) || (!signed && value < 0)) return null;
     return value / (unit === 'W' ? 1000 : 1);
   };
+  const measurement = (id, unit, at) => {
+    if (!id) return null;
+    const info = meta.get(id);
+    const actualUnit = info?.statistics_unit_of_measurement ?? info?.unit_of_measurement ?? byId.get(id)?.unit;
+    const value = points.get(id)?.get(at)?.mean;
+    return info?.has_mean && actualUnit === unit && Number.isFinite(value) && value >= 0 ? value : null;
+  };
   const meter = (id, at, kind) => {
     if (!id) return null;
     const info = meta.get(id);
@@ -81,6 +88,11 @@ export function summarizeConsumptionHistory({ mappings, entities, metadata, stat
     ...consumers.filter(() => mappings.knownSource !== 'aggregate').map(consumer => ({
       key: `consumer:${consumer.id}`, label: consumer.name, unit: 'kWh', estimated: true, read: at => power(consumer.id, at)
     })),
+    ...[1, 2, 3].filter(phase => ['Power', 'Current', 'Voltage'].some(kind => mappings[`phase${phase}${kind}`])).map(phase => ({
+      key: `phase:${phase}`, label: `Fase L${phase}`, unit: 'kWh', estimated: true,
+      phase,
+      read: at => power(mappings[`phase${phase}Power`], at)
+    })),
     { key: 'unknown', label: 'Onbekend / niet toegewezen', unit: 'kWh', estimated: true, read: at => {
       const household = total(at);
       const measured = known(at);
@@ -91,19 +103,45 @@ export function summarizeConsumptionHistory({ mappings, entities, metadata, stat
     { key: 'gas', label: 'Gas', unit: 'm³', estimated: false, read: at => meter(mappings.gasConsumption, at, 'volume') },
     { key: 'water', label: 'Water', unit: 'm³', estimated: false, read: at => meter(mappings.waterConsumption, at, 'volume') }
   ];
-  const series = definitions.map(({ read, ...definition }) => ({ ...definition, days: [] }));
+  const series = definitions.map(({ read, phase, ...definition }) => ({
+    ...definition, days: [],
+    ...(phase ? { measurements: ['Current', 'Voltage'].map(kind => ({
+      key: kind.toLowerCase(), label: kind === 'Current' ? 'Stroomsterkte' : 'Spanning',
+      unit: kind === 'Current' ? 'A' : 'V', configured: Boolean(mappings[`phase${phase}${kind}`]), days: []
+    })) } : {})
+  }));
   for (let day = start; day < end && day <= current; day = day.plus({ days: 1 })) {
     const dayEnd = day.plus({ days: 1 });
     const hours = [];
     for (let at = day.toMillis(); at + HOUR <= Math.min(dayEnd.toMillis(), current.toMillis()); at += HOUR) hours.push(at);
     definitions.forEach((definition, index) => {
-      const values = hours.map(definition.read).filter(value => value !== null);
+      const hourly = hours.map(at => ({
+        at: DateTime.fromMillis(at, { zone: timeZone }).toISO(),
+        value: definition.read(at)
+      }));
+      const values = hourly.map(point => point.value).filter(value => value !== null);
       series[index].days.push({
         date: day.toISODate(),
         value: values.length ? values.reduce((sum, value) => sum + value, 0) : null,
         complete: dayEnd <= current && hours.length > 0 && values.length === hours.length,
-        hours: values.length, expectedHours: hours.length
+        hours: values.length, expectedHours: hours.length, hourly
       });
+      if (definition.phase) {
+        for (const [measurementIndex, kind] of ['Current', 'Voltage'].entries()) {
+          const target = series[index].measurements[measurementIndex];
+          const hourlyReadings = hours.map(at => ({
+            at: DateTime.fromMillis(at, { zone: timeZone }).toISO(),
+            value: measurement(mappings[`phase${definition.phase}${kind}`], target.unit, at)
+          }));
+          const readings = hourlyReadings.map(point => point.value).filter(value => value !== null);
+          target.days.push({
+            date: day.toISODate(),
+            value: readings.length ? readings.reduce((sum, value) => sum + value, 0) / readings.length : null,
+            complete: dayEnd <= current && hours.length > 0 && readings.length === hours.length,
+            hours: readings.length, expectedHours: hours.length, hourly: hourlyReadings
+          });
+        }
+      }
     });
   }
   return { month, timeZone, series };
@@ -117,7 +155,10 @@ export async function readConsumptionHistory(env, config, entities, month, now =
     const { consumers } = historySources(mappings, entities);
     const ids = [...new Set([mappings.totalConsumption, mappings.gridPower, mappings.gridImport, mappings.gridExport,
       mappings.solar, mappings.solarToday, mappings.batteryPower,
-      mappings.gasConsumption, mappings.waterConsumption, ...consumers.map(item => item.id)].filter(Boolean))];
+      mappings.gasConsumption, mappings.waterConsumption, mappings.phase1Power, mappings.phase2Power, mappings.phase3Power,
+      mappings.phase1Current, mappings.phase2Current, mappings.phase3Current,
+      mappings.phase1Voltage, mappings.phase2Voltage, mappings.phase3Voltage,
+      ...consumers.map(item => item.id)].filter(Boolean))];
     if (!ids.length) return summarizeConsumptionHistory({ mappings, entities, metadata: [], statistics: {}, month, timeZone: haConfig.time_zone, now });
     const metadata = await call({ type: 'recorder/get_statistics_metadata', statistic_ids: ids });
     if (!Array.isArray(metadata)) throw new Error('Ongeldige statistiekmetadata van Home Assistant.');
@@ -137,10 +178,21 @@ export function demoConsumptionHistory(config, entities, month, now = new Date()
   const mappings = config.mappings;
   const { consumers } = historySources(mappings, entities);
   const powerIds = [...new Set([mappings.totalConsumption, mappings.gridPower, mappings.gridImport, mappings.gridExport,
-    mappings.solar, mappings.batteryPower, ...consumers.map(item => item.id)].filter(Boolean))];
+    mappings.solar, mappings.batteryPower, mappings.phase1Power, mappings.phase2Power, mappings.phase3Power,
+    ...consumers.map(item => item.id)].filter(Boolean))];
   for (const id of powerIds) {
     metadata.push({ statistic_id: id, has_mean: true, statistics_unit_of_measurement: 'kW' });
     statistics[id] = [];
+  }
+  const measurementIds = [];
+  for (const phase of [1, 2, 3]) {
+    for (const [kind, unit] of [['Current', 'A'], ['Voltage', 'V']]) {
+      const id = mappings[`phase${phase}${kind}`];
+      if (!id || statistics[id]) continue;
+      metadata.push({ statistic_id: id, has_mean: true, statistics_unit_of_measurement: unit });
+      statistics[id] = [];
+      measurementIds.push({ id, unit, phase });
+    }
   }
   for (const [id, kind] of [[mappings.solarToday, 'energy'], [mappings.gasConsumption, 'volume'], [mappings.waterConsumption, 'volume']]) {
     if (!id || statistics[id]) continue;
@@ -154,6 +206,11 @@ export function demoConsumptionHistory(config, entities, month, now = new Date()
     for (const [index, id] of powerIds.entries()) {
       const mean = id === mappings.totalConsumption ? 2 : id === mappings.solar ? Math.max(0, 1.5 * Math.sin((hour - 6) * Math.PI / 12))
         : id === mappings.gridPower || id === mappings.gridImport ? 1 : id === mappings.gridExport || id === mappings.batteryPower ? 0 : 0.1 + (index % 4) * 0.05;
+      statistics[id].push({ start: at, mean });
+    }
+    for (const { id, unit, phase } of measurementIds) {
+      const mean = unit === 'A' ? 1 + phase + Math.max(0, Math.sin((hour - 6) * Math.PI / 12)) * 2
+        : 230 + phase + Math.sin(hour * Math.PI / 12) * 2;
       statistics[id].push({ start: at, mean });
     }
     for (const id of [mappings.solarToday, mappings.gasConsumption, mappings.waterConsumption].filter(Boolean)) {

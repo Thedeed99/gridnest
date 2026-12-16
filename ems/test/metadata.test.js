@@ -15,7 +15,7 @@ test('Gridnest metadata, pakketversie en containerlabel komen overeen', async ()
   assert.equal(config.name, 'Gridnest');
   assert.equal(config.slug, 'gridnest');
   assert.equal(pkg.name, 'gridnest');
-  assert.equal(config.version, '2.0.21');
+  assert.equal(config.version, '2.0.22');
   assert.equal(config.version, pkg.version);
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
@@ -46,8 +46,11 @@ test('publicatieworkflow gebruikt gelijknamige image en beide architecturen', as
   const supervisorRun = smokeSteps.find(step => step.name === 'Run isolated Supervisor-mode container');
   const supervisorCheck = smokeSteps.find(step => step.name === 'Check root-only options and non-root server');
   assert.equal(metadata.with.images, 'ghcr.io/${{ github.repository }}');
-  assert.equal(build.with.platforms, 'linux/amd64,linux/arm64');
-  assert.equal(build.with.push, "${{ github.event_name != 'pull_request' }}");
+  assert.equal(build.with.platforms, '${{ matrix.platform }}');
+  assert.match(build.with.outputs, /push-by-digest=true/);
+  assert.match(build.with.outputs, /push=true/);
+  assert.deepEqual(workflow.jobs.container.strategy.matrix.include.map(entry => entry.platform), ['linux/amd64', 'linux/arm64']);
+  assert.equal(workflow.jobs['container-manifest'].needs, 'container');
   assert.match(supervisorRun.run, /target=\/data\/options\.json,readonly/);
   assert.doesNotMatch(supervisorRun.run, /\s-p\s/);
   assert.match(supervisorCheck.run, /sturing toegestaan/);
@@ -64,5 +67,9 @@ test('echte sturing is standaard uit in de appconfiguratie en heeft een Nederlan
 test('publicatie wacht op container-smoke-tests voor beide architecturen', async () => {
   const workflow = parse(await load('../../.github/workflows/container.yaml'));
   assert.deepEqual(workflow.jobs.container.needs, ['test', 'smoke']);
-  assert.deepEqual(workflow.jobs.smoke.strategy.matrix.platform, ['linux/amd64', 'linux/arm64']);
+  assert.deepEqual(workflow.jobs.smoke.strategy.matrix.include, [
+    { platform: 'linux/amd64', runner: 'ubuntu-24.04' },
+    { platform: 'linux/arm64', runner: 'ubuntu-24.04-arm' }
+  ]);
+  assert.deepEqual(workflow.jobs.container.strategy.matrix.include.map(({ platform, runner }) => ({ platform, runner })), workflow.jobs.smoke.strategy.matrix.include);
 });

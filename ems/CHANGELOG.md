@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.22 - 2026-12-15
+
+- Toon uurlijkse details wanneer je in de maandgrafiek een dag selecteert.
+- Toon historisch verbruik per gekoppelde fase L1, L2 en L3.
+- Toon per fase de gemiddelde stroomsterkte en spanning per dag en uur wanneer deze metingen zijn gekoppeld; de daggemiddelden gaan ook mee in de fase-export.
+
 ## 2.0.21 - 2026-12-15
 
 - Bekijk historische maandtotalen en daggrafieken voor bekende en niet-toegewezen verbruikers, zonnestroom, gas en water.

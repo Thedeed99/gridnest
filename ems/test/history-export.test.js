@@ -45,3 +45,35 @@ test('Excel-export weigert ongeldige selectie, periode en toekomstige data', asy
   await assert.rejects(createHistoryWorkbook({ ...options, keys: ['gas', 'gas'] }), HistoryExportInputError);
   await assert.rejects(createHistoryWorkbook({ ...options, loadMonth: async () => { throw new Error('Home Assistant offline'); } }), /Home Assistant offline/);
 });
+
+test('Excel-export ondersteunt alle 58 beschikbare onderdelen inclusief drie fasen', async () => {
+  const keys = Array.from({ length: 58 }, (_, index) => `series:${index}`);
+  const loadMonth = async month => ({ month, timeZone: 'Europe/Amsterdam', series: keys.map(key => ({
+    key, label: key, unit: 'kWh', estimated: true, days: [daily('2026-03-01', 1)]
+  })) });
+  const buffer = await createHistoryWorkbook({ from: '2026-03-01', to: '2026-03-01', keys, loadMonth,
+    now: new Date('2026-03-02T12:00:00Z') });
+  assert.equal(Object.keys(unzipSync(buffer)).filter(name => /^xl\/worksheets\/sheet\d+\.xml$/.test(name)).length, 59);
+  await assert.rejects(createHistoryWorkbook({ from: '2026-03-01', to: '2026-03-01', keys: [...keys, 'extra'], loadMonth }),
+    HistoryExportInputError);
+});
+
+test('fase-export bevat daggemiddelden en dekking voor stroomsterkte en spanning', async () => {
+  const loadMonth = async month => ({ month, timeZone: 'Europe/Amsterdam', series: [{
+    key: 'phase:1', label: 'Fase L1', unit: 'kWh', estimated: true, days: [daily('2026-03-01', 2)],
+    measurements: [
+      { key: 'current', label: 'Stroomsterkte', unit: 'A', days: [daily('2026-03-01', 4.5, false)] },
+      { key: 'voltage', label: 'Spanning', unit: 'V', days: [daily('2026-03-01', 231)] }
+    ]
+  }] });
+  const buffer = await createHistoryWorkbook({ from: '2026-03-01', to: '2026-03-01', keys: ['phase:1'], loadMonth,
+    now: new Date('2026-03-02T12:00:00Z') });
+  const zip = unzipSync(buffer);
+  const sheet = strFromU8(zip['xl/worksheets/sheet2.xml']);
+  const strings = strFromU8(zip['xl/sharedStrings.xml']);
+  assert.match(strings, /Stroomsterkte gemiddeld \(A\)/);
+  assert.match(strings, /Spanning gemiddeld \(V\)/);
+  assert.match(sheet, /<c r="G7"><v>4\.5<\/v><\/c>/);
+  assert.match(sheet, /<c r="I7"><v>231<\/v><\/c>/);
+  assert.match(strings, /Onvolledig/);
+});
