@@ -37,7 +37,8 @@ export async function createHistoryWorkbook({ from, to, keys, loadMonth, now = n
       selected = keys.map(key => {
         const series = result.series.find(item => item.key === key);
         if (!series) throw new HistoryExportInputError('Een gekozen onderdeel is niet meer beschikbaar. Vernieuw de pagina.');
-        return { key, label: series.label, unit: series.unit, estimated: series.estimated, days: [] };
+        return { key, label: series.label, unit: series.unit, estimated: series.estimated, days: [],
+          measurements: (series.measurements ?? []).map(item => ({ key: item.key, label: item.label, unit: item.unit, days: [] })) };
       });
     } else if (result.timeZone !== timeZone) throw new Error('De Home Assistant-tijdzone is tijdens de export gewijzigd.');
     for (const target of selected) {
@@ -46,6 +47,13 @@ export async function createHistoryWorkbook({ from, to, keys, loadMonth, now = n
         throw new Error('De gegevensbron is tijdens de export gewijzigd. Probeer het opnieuw.');
       }
       target.days.push(...source.days.filter(day => day.date >= from && day.date <= to));
+      for (const measurement of target.measurements) {
+        const sourceMeasurement = source.measurements?.find(item => item.key === measurement.key);
+        if (!sourceMeasurement || sourceMeasurement.unit !== measurement.unit || !Array.isArray(sourceMeasurement.days)) {
+          throw new Error('De fasegegevens zijn tijdens de export gewijzigd. Probeer het opnieuw.');
+        }
+        measurement.days.push(...sourceMeasurement.days.filter(day => day.date >= from && day.date <= to));
+      }
     }
     month = month.plus({ months: 1 });
   }
@@ -70,14 +78,23 @@ export async function createHistoryWorkbook({ from, to, keys, loadMonth, now = n
       [cell('Totaal'), cell(total), cell(series.unit), cell(coverage)],
       [cell('Bron'), cell(source)],
       [],
-      header('Datum', 'Waarde', 'Eenheid', 'Dekking', 'Beschikbare uren', 'Afgesloten uren')
+      header('Datum', 'Waarde', 'Eenheid', 'Dekking', 'Beschikbare uren', 'Afgesloten uren',
+        ...series.measurements.flatMap(item => [`${item.label} gemiddeld (${item.unit})`, `Dekking ${item.label.toLowerCase()}`]))
     ];
-    for (const day of series.days) rows.push([cell(day.date), cell(day.value), cell(series.unit),
-      cell(day.value === null ? 'Geen gegevens' : day.complete ? 'Volledig' : 'Onvolledig'), cell(day.hours), cell(day.expectedHours)]);
+    for (const day of series.days) {
+      const measurements = series.measurements.flatMap(item => {
+        const entry = item.days.find(value => value.date === day.date);
+        return [cell(entry?.value ?? null), cell(!Number.isFinite(entry?.value) ? 'Geen gegevens' : entry.complete ? 'Volledig' : 'Onvolledig')];
+      });
+      rows.push([cell(day.date), cell(day.value), cell(series.unit),
+        cell(day.value === null ? 'Geen gegevens' : day.complete ? 'Volledig' : 'Onvolledig'), cell(day.hours), cell(day.expectedHours),
+        ...measurements]);
+    }
     const safeName = text(series.label).replace(/[\\/*?:[\]]/g, ' ').trim();
     const sheet = `${String(index + 1).padStart(2, '0')} ${safeName}`.slice(0, 31).replace(/'+$/g, '');
     return { sheet, data: rows,
-      columns: [{ width: 30 }, { width: 18 }, { width: 14 }, { width: 18 }, { width: 20 }, { width: 20 }] };
+      columns: [{ width: 30 }, { width: 18 }, { width: 14 }, { width: 18 }, { width: 20 }, { width: 20 },
+        ...series.measurements.flatMap(() => [{ width: 28 }, { width: 24 }])] };
   });
   return writeExcelFile([{ sheet: 'Overzicht', data: summary,
     columns: [{ width: 52 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 28 }] }, ...sheets]).toBuffer();

@@ -278,6 +278,7 @@ footer { display: flex; justify-content: space-between; gap: 12px; font-size: 10
 .history-detail-heading h2 { margin: 5px 0 0; font-size: 20px; overflow-wrap: anywhere; }
 .history-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .history-detail-note { margin: 14px 0 22px; font-size: 12px; }
+.history-phase-note { margin: -12px 0 22px; font-size: 12px; line-height: 1.5; }
 .history-export-button { margin-top: 16px; }
 .history-export-dialog > form > p { font-size: 12px; line-height: 1.5; }
 .history-export-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
@@ -306,6 +307,7 @@ footer { display: flex; justify-content: space-between; gap: 12px; font-size: 10
 .consumption-history-chart { position: relative; height: 240px; min-width: 0; margin-bottom: 24px; }
 .consumption-history-table-wrap { max-height: 440px; overflow: auto; border-top: 1px solid var(--line); }
 .consumption-history-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.history-phase-table { min-width: 610px; }
 .consumption-history-table caption { text-align: left; font-weight: 700; padding: 14px 4px; }
 .consumption-history-table th, .consumption-history-table td { text-align: left; padding: 10px 4px; border-bottom: 1px solid var(--line); }
 .consumption-history-table th { color: var(--muted); font-size: 11px; }

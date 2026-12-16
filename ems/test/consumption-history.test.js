@@ -76,6 +76,34 @@ test('historie bevat uurlijkse dagwaarden en kWh-schattingen voor gekoppelde fas
   assert.equal(day(result.series.find(item => item.key === 'phase:2')).hourly[22].value, null);
 });
 
+test('fasehistorie toont daggemiddelden en uurwaarden voor stroomsterkte en spanning, ook zonder vermogenssensor', () => {
+  const phaseMappings = { ...mappings, phase1Current: 'sensor.current', phase1Voltage: 'sensor.voltage',
+    phase2Current: 'sensor.invalid' };
+  const phaseMetadata = [...metadata,
+    { statistic_id: 'sensor.current', has_mean: true, statistics_unit_of_measurement: 'A' },
+    { statistic_id: 'sensor.voltage', has_mean: true, statistics_unit_of_measurement: 'V' },
+    { statistic_id: 'sensor.invalid', has_mean: true, statistics_unit_of_measurement: 'W' }];
+  const hourly = value => Array.from({ length: 23 }, (_, index) => ({ start: start + index * 3600000, mean: value(index) }));
+  const result = summarizeConsumptionHistory({ mappings: phaseMappings, entities, metadata: phaseMetadata,
+    statistics: { ...statistics, 'sensor.current': hourly(index => index === 22 ? null : 4),
+      'sensor.voltage': hourly(index => index === 0 ? 220 : 230), 'sensor.invalid': hourly(() => 3) },
+    month: '2026-03', timeZone: 'Europe/Amsterdam', now });
+  const phase = result.series.find(item => item.key === 'phase:1');
+  assert.equal(phase.days[28].value, null);
+  const current = phase.measurements.find(item => item.key === 'current').days[28];
+  const voltage = phase.measurements.find(item => item.key === 'voltage').days[28];
+  assert.equal(current.value, 4);
+  assert.equal(current.hours, 22);
+  assert.equal(current.complete, false);
+  assert.equal(current.hourly[22].value, null);
+  assert.ok(Math.abs(voltage.value - (220 + 22 * 230) / 23) < 1e-8);
+  assert.equal(voltage.complete, true);
+  assert.equal(voltage.hourly.length, 23);
+  const second = result.series.find(item => item.key === 'phase:2');
+  assert.equal(second.measurements[0].days[28].value, null);
+  assert.equal(second.measurements[1].configured, false);
+});
+
 test('netbalans en terugval op zonnevermogen gebruiken alleen gelijktijdige geldige meetwaarden', () => {
   const config = { ...mappings, totalConsumption: null, gridMode: 'signed', gridPower: 'sensor.net',
     batteryMode: 'measured', batteryPower: 'sensor.battery', batteryDirection: 'positive-discharge',
@@ -135,8 +163,11 @@ test('historieverzoek vraagt de gekoppelde fasevermogens op', async () => {
     }
     close() {}
   }
-  const phaseMappings = { ...mappings, phase1Power: 'sensor.phase1', phase2Power: 'sensor.phase2', phase3Power: 'sensor.phase3' };
+  const phaseMappings = { ...mappings, phase1Power: 'sensor.phase1', phase2Power: 'sensor.phase2', phase3Power: 'sensor.phase3',
+    phase1Current: 'sensor.current', phase2Voltage: 'sensor.voltage' };
   await readConsumptionHistory({ SUPERVISOR_TOKEN: 'test-token' }, { mappings: phaseMappings }, entities, '2026-03', now, Socket);
   const request = commands.find(command => command.type === 'recorder/get_statistics_metadata');
   assert.deepEqual(request.statistic_ids.filter(id => id.startsWith('sensor.phase')), ['sensor.phase1', 'sensor.phase2', 'sensor.phase3']);
+  assert.ok(request.statistic_ids.includes('sensor.current'));
+  assert.ok(request.statistic_ids.includes('sensor.voltage'));
 });
