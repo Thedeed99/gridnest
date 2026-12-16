@@ -2,7 +2,7 @@
 
 ## 2.0.22 - 2026-12-15
 
-- Voeg een dagweergave met verbruik per uur toe aan de historie.
+- Toon uurlijkse details wanneer je in de maandgrafiek een dag selecteert.
 - Toon historisch verbruik per gekoppelde fase L1, L2 en L3.
 
 ## 2.0.21 - 2026-12-15

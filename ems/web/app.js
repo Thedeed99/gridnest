@@ -4014,16 +4014,7 @@ function historyView() {
   const intro = element('div', 'consumption-history-intro');
   const introTitle = element('h2', '', 'Maandoverzicht');
   intro.append(element('span', 'eyebrow', 'TERUGKIJKEN'), introTitle,
-    element('p', 'muted', 'Bekijk het totaal per maand of zoom in op een dag en de verdeling over de fasen.'));
-  const modeLabel = element('label', 'mapping-setting');
-  modeLabel.append(element('span', '', 'Weergave'));
-  const mode = element('select');
-  for (const [value, label] of [['month', 'Maand'], ['day', 'Dag']]) {
-    const option = element('option', '', label);
-    option.value = value;
-    mode.append(option);
-  }
-  modeLabel.append(mode);
+    element('p', 'muted', 'Kies een onderdeel en klik op een dag in de grafiek of tabel voor de uurlijkse details.'));
   const monthLabel = element('label', 'mapping-setting');
   monthLabel.append(element('span', '', 'Maand'));
   const month = element('select');
@@ -4043,18 +4034,8 @@ function historyView() {
     year.append(option);
   }
   yearLabel.append(year);
-  const dateLabel = element('label', 'mapping-setting');
-  dateLabel.append(element('span', '', 'Dag'));
-  const date = element('input');
-  date.type = 'date';
-  date.min = '1970-01-01';
-  date.value = DateTime.now().toISODate();
-  dateLabel.append(date);
-  const monthControls = element('div', 'history-period-selectors');
-  monthControls.append(monthLabel, yearLabel);
   const periodControls = element('div', 'history-period-controls');
-  periodControls.append(modeLabel, monthControls, dateLabel);
-  dateLabel.hidden = true;
+  periodControls.append(monthLabel, yearLabel);
   controls.append(intro, periodControls);
   const exportAll = element('button', 'secondary-button history-export-button', 'Exporteer naar Excel');
   exportAll.type = 'button';
@@ -4076,11 +4057,9 @@ function historyView() {
   let requestNumber = 0;
   let chart;
   let selectedKey = null;
+  let selectedDate = null;
   const format = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 3 });
   const categoryIcons = { known: 'plug', unknown: 'house-plug', solar: 'sun', gas: 'flame', water: 'droplet', phase: 'activity' };
-  const visibleDays = series => mode.value === 'day'
-    ? series.days.filter(item => item.date === date.value)
-    : series.days;
   let comparisonController;
   function openComparison() {
     comparison.replaceChildren();
@@ -4221,7 +4200,7 @@ function historyView() {
     const explanation = element('p', 'muted', 'Kies de periode en onderdelen. Je ontvangt een overzicht en per onderdeel een werkblad met dagwaarden.');
     const dates = element('div', 'history-export-dates');
     const now = DateTime.now().setZone(result.timeZone);
-    const chosen = DateTime.fromISO(mode.value === 'day' ? date.value : `${year.value}-${month.value}-01`, { zone: result.timeZone });
+    const chosen = DateTime.fromISO(selectedDate ?? `${year.value}-${month.value}-01`, { zone: result.timeZone });
     const fromLabel = element('label', 'mapping-setting');
     fromLabel.append(element('span', '', 'Vanaf'));
     const from = element('input');
@@ -4231,7 +4210,7 @@ function historyView() {
     toLabel.append(element('span', '', 'Tot en met'));
     const to = element('input');
     to.type = 'date'; to.required = true; to.min = '1970-01-01'; to.max = now.toISODate();
-    to.value = mode.value === 'day' ? chosen.toISODate() : DateTime.min(chosen.endOf('month'), now).toISODate();
+    to.value = selectedDate ? chosen.toISODate() : DateTime.min(chosen.endOf('month'), now).toISODate();
     toLabel.append(to);
     dates.append(fromLabel, toLabel);
     const choices = element('fieldset', 'history-export-choices');
@@ -4303,9 +4282,8 @@ function historyView() {
     const devices = element('div', 'history-device-grid');
     const phases = element('div', 'history-card-grid');
     for (const series of result.series) {
-      const periodDays = visibleDays(series);
-      const available = periodDays.filter(day => day.value !== null);
-      const partial = periodDays.some(day => !day.complete);
+      const available = series.days.filter(day => day.value !== null);
+      const partial = series.days.some(day => !day.complete);
       const total = available.reduce((sum, day) => sum + day.value, 0);
       const isDevice = series.key.startsWith('consumer:');
       const isPhase = series.key.startsWith('phase:');
@@ -4321,13 +4299,12 @@ function historyView() {
       if (available.length) {
         value.append(document.createTextNode(`${format.format(total)}${partial ? ' *' : ''} `), element('small', '', series.unit));
       } else value.textContent = 'Niet beschikbaar';
-      const state = !available.length ? 'Geen gegevens' : partial
-        ? `Gedeeltelijke ${mode.value === 'day' ? 'dag' : 'maand'}`
-        : `Volledige ${mode.value === 'day' ? 'dag' : 'maand'}`;
+      const state = !available.length ? 'Geen gegevens' : partial ? 'Gedeeltelijke maand' : 'Volledige maand';
       card.append(cardTop, element('span', 'history-card-label', series.label), value,
         element('span', 'history-card-state', `${state}${series.estimated && available.length ? ' · schatting' : ''}`));
       card.addEventListener('click', () => {
         selectedKey = series.key;
+        selectedDate = null;
         displayOverview();
         displayDetail();
         content.focus({ preventScroll: true });
@@ -4359,38 +4336,51 @@ function historyView() {
     const series = result?.series.find(item => item.key === selectedKey);
     if (!series) return;
     content.tabIndex = -1;
+    const selectedDay = selectedDate ? series.days.find(day => day.date === selectedDate) : null;
     const detailHeader = element('div', 'history-detail-heading');
     const detailTitle = element('div');
-    detailTitle.append(element('span', 'eyebrow', 'DAGDETAIL'), element('h2', '', series.label));
+    detailTitle.append(element('span', 'eyebrow', selectedDate ? 'DAGDETAIL' : 'MAANDDETAIL'),
+      element('h2', '', selectedDate ? `${series.label} · ${DateTime.fromISO(selectedDate).setLocale('nl').toFormat('d LLL yyyy')}` : series.label));
     const close = element('button', 'secondary-button', 'Details sluiten');
     close.type = 'button';
     close.addEventListener('click', () => {
       selectedKey = null;
+      selectedDate = null;
       clearChart();
       content.replaceChildren();
       displayOverview();
       overview.querySelector(`[data-history-key="${series.key}"]`)?.focus();
     });
     const detailActions = element('div', 'history-detail-actions');
+    if (selectedDate) {
+      const back = element('button', 'secondary-button', 'Terug naar maand');
+      back.type = 'button';
+      back.addEventListener('click', () => {
+        selectedDate = null;
+        displayOverview();
+        displayDetail();
+        content.focus({ preventScroll: true });
+      });
+      detailActions.append(back);
+    }
     const exportDetail = element('button', 'secondary-button', 'Exporteer naar Excel');
     exportDetail.type = 'button';
     exportDetail.addEventListener('click', () => exportDialog(series.key));
     detailActions.append(exportDetail, close);
     detailHeader.append(detailTitle, detailActions);
     content.append(detailHeader);
-    const periodDays = visibleDays(series);
+    const periodDays = selectedDate ? (selectedDay ? [selectedDay] : []) : series.days;
     const available = periodDays.filter(day => day.value !== null);
     content.append(element('p', 'muted history-detail-note', available.length
       ? `${series.estimated ? 'Schatting op basis van gemiddeld vermogen. ' : 'Op basis van meterstatistieken. '}${result.source === 'demo' ? 'Voorbeeldgegevens. ' : ''}* betekent onvolledige gegevens.`
-      : `Geen statistieken voor deze meting in deze ${mode.value === 'day' ? 'dag' : 'maand'}. Controleer de koppeling en de langetermijnstatistieken in Home Assistant.`));
+      : `Geen statistieken voor deze meting in deze ${selectedDate ? 'dag' : 'maand'}. Controleer de koppeling en de langetermijnstatistieken in Home Assistant.`));
     if (!available.length) return;
-    const selectedDay = mode.value === 'day' ? periodDays[0] : null;
-    const chartPoints = mode.value === 'day' ? selectedDay?.hourly ?? [] : series.days;
+    const chartPoints = selectedDate ? selectedDay?.hourly ?? [] : series.days;
     const hourLabels = chartPoints.map(point => {
-      if (mode.value !== 'day') return point.date.slice(-2);
+      if (!selectedDate) return DateTime.fromISO(point.date).setLocale('nl').toFormat('d');
       return DateTime.fromISO(point.at).setZone(result.timeZone).toFormat('HH:mm');
     });
-    if (mode.value === 'day') {
+    if (selectedDate) {
       const duplicates = new Set(hourLabels.filter((label, index) => hourLabels.indexOf(label) !== index));
       for (let index = 0; index < hourLabels.length; index++) {
         if (duplicates.has(hourLabels[index])) {
@@ -4404,22 +4394,30 @@ function historyView() {
     chartWrap.append(canvas);
     const tableWrap = element('div', 'consumption-history-table-wrap');
     const table = element('table', 'consumption-history-table');
-    const caption = element('caption', '', `${series.label} per ${mode.value === 'day' ? 'uur' : 'dag'} (${series.unit})`);
+    const caption = element('caption', '', `${series.label} per ${selectedDate ? 'uur' : 'dag'} (${series.unit})`);
     const head = element('thead');
     const headRow = element('tr');
-    for (const text of [mode.value === 'day' ? 'Uur' : 'Datum', `Verbruik (${series.unit})`, 'Dekking']) {
+    for (const text of [selectedDate ? 'Uur' : 'Datum', `Verbruik (${series.unit})`, 'Dekking']) {
       const th = element('th', '', text);
       th.scope = 'col';
       headRow.append(th);
     }
     head.append(headRow);
     const body = element('tbody');
-    const rows = mode.value === 'day'
+    const rows = selectedDate
       ? chartPoints.map((point, index) => ({ label: hourLabels[index], value: point.value, complete: Number.isFinite(point.value), hours: Number.isFinite(point.value) ? 1 : 0, expectedHours: 1 }))
-      : [...periodDays].reverse().map(day => ({ label: DateTime.fromISO(day.date).setLocale('nl').toFormat('d LLL yyyy'), value: day.value, complete: day.complete, hours: day.hours, expectedHours: day.expectedHours }));
+      : [...periodDays].reverse().map(day => ({ ...day, label: DateTime.fromISO(day.date).setLocale('nl').toFormat('d LLL yyyy') }));
     for (const rowData of rows) {
       const row = element('tr');
-      row.append(element('td', '', rowData.label),
+      const firstCell = element('td');
+      if (!selectedDate) {
+        const dayButton = element('button', 'history-day-link', rowData.label);
+        dayButton.type = 'button';
+        dayButton.setAttribute('aria-label', `Bekijk details van ${rowData.label}`);
+        dayButton.addEventListener('click', () => showDay(rowData.date));
+        firstCell.append(dayButton);
+      } else firstCell.textContent = rowData.label;
+      row.append(firstCell,
         element('td', '', rowData.value === null ? 'Niet beschikbaar' : `${format.format(rowData.value)}${rowData.complete ? '' : ' *'}`),
         element('td', '', rowData.value === null ? 'Geen gegevens' : rowData.complete ? 'Volledig' : `${rowData.hours} van ${rowData.expectedHours} afgesloten uren`));
       body.append(row);
@@ -4431,15 +4429,26 @@ function historyView() {
     const green = styles.getPropertyValue('--green').trim();
     const muted = styles.getPropertyValue('--appliance-muted').trim();
     const line = styles.getPropertyValue('--appliance-outline').trim();
+    canvas.style.cursor = selectedDate ? 'default' : 'pointer';
     chart = new Chart(canvas, {
       type: 'bar',
       data: { labels: hourLabels, datasets: [{ label: series.label,
         data: chartPoints.map(point => point.value), backgroundColor: `${green}99`, borderColor: green, borderWidth: 1 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+        onClick: (_event, activeElements) => {
+          if (!selectedDate && activeElements.length) showDay(series.days[activeElements[0].index].date);
+        },
         scales: { x: { ticks: { color: muted }, grid: { display: false } },
           y: { beginAtZero: true, ticks: { color: muted }, grid: { color: line }, title: { display: true, text: series.unit, color: muted } } } }
     });
     utilityCharts.push({ utility: 'history', chart });
+  }
+  function showDay(date) {
+    selectedDate = date;
+    displayOverview();
+    displayDetail();
+    content.focus({ preventScroll: true });
+    content.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   async function load() {
     const currentRequest = ++requestNumber;
@@ -4450,20 +4459,12 @@ function historyView() {
     const current = DateTime.now();
     for (const option of month.options) option.disabled = Number(year.value) === current.year && Number(option.value) > current.month;
     if (Number(year.value) === current.year && Number(month.value) > current.month) month.value = current.toFormat('MM');
-    if (mode.value === 'day') {
-      date.max = DateTime.now().setZone(result?.timeZone ?? DateTime.local().zoneName).toISODate();
-      if (date.value > date.max) date.value = date.max;
-      month.value = date.value.slice(5, 7);
-      year.value = date.value.slice(0, 4);
-    }
-    introTitle.textContent = mode.value === 'day' ? 'Dagoverzicht' : 'Maandoverzicht';
-    const selectedMonth = mode.value === 'day' ? date.value.slice(0, 7) : `${year.value}-${month.value}`;
+    const selectedMonth = `${year.value}-${month.value}`;
     status.textContent = 'Historie ophalen…';
     try {
       const response = await api(`consumption-history?month=${encodeURIComponent(selectedMonth)}`, { cache: 'no-store' });
       if (currentRequest !== requestNumber || !section.isConnected) return;
       result = response;
-      date.max = DateTime.now().setZone(result.timeZone).toISODate();
       exportAll.disabled = false;
       displayOverview();
       displayDetail();
@@ -4471,21 +4472,8 @@ function historyView() {
       if (currentRequest === requestNumber && section.isConnected) status.textContent = error.message;
     }
   }
-  month.addEventListener('change', load);
-  year.addEventListener('change', load);
-  mode.addEventListener('change', () => {
-    const isDay = mode.value === 'day';
-    monthControls.hidden = isDay;
-    dateLabel.hidden = !isDay;
-    if (isDay) {
-      date.max = DateTime.now().setZone(result?.timeZone ?? DateTime.local().zoneName).toISODate();
-      if (!date.value || date.value > date.max) date.value = date.max;
-      month.value = date.value.slice(5, 7);
-      year.value = date.value.slice(0, 4);
-    }
-    load();
-  });
-  date.addEventListener('change', load);
+  month.addEventListener('change', () => { selectedDate = null; load(); });
+  year.addEventListener('change', () => { selectedDate = null; load(); });
   load();
 }
 
